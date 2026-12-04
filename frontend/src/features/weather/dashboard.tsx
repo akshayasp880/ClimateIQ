@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -148,16 +148,40 @@ export function RiskSummary({
 
 export function Dashboard(): ReactElement {
   const { place, fahrenheit, selectPlace } = useWeatherContext();
-  const { data: weather } = useSuspenseQuery(weatherQuery(place));
+  const {
+    data: weather,
+    isError: weatherError,
+    isPending: weatherPending,
+    refetch: refetchWeather,
+  } = useQuery(weatherQuery(place));
   const { data: mlLab } = useQuery(predictionLabQuery(place));
   const { data: anomaly } = useQuery(anomaliesQuery(place, 2025));
   const { data: mapSnapshots } = useQuery(mapSnapshotsQuery());
+  const [insightClosed, setInsightClosed] = useState(false);
+
+  if (weather === undefined) {
+    return (
+      <section className="loading-panel panel" role={weatherError ? "alert" : undefined}>
+        <CloudSun size={32} className={weatherPending ? "pulse" : undefined} />
+        <h1>{weatherError ? "Live weather is unavailable" : "Your weather is on its way."}</h1>
+        <p>
+          {weatherError
+            ? `We couldn't retrieve current conditions for ${place.name}. Please try again shortly.`
+            : "Connecting to live forecasts…"}
+        </p>
+        {weatherError && (
+          <Button variant="outline" onClick={() => void refetchWeather()}>
+            Try again
+          </Button>
+        )}
+      </section>
+    );
+  }
 
   const current = weather.current;
   const forecastHours = hours(weather);
   const rainHour = forecastHours.find((hour) => hour.rain >= 50);
   const firstRisk = risks(weather).find((risk) => risk.level !== "Low");
-  const [insightClosed, setInsightClosed] = useState(false);
 
   const nextHorizon = mlLab?.horizon_predictions[0];
 
