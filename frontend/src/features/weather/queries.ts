@@ -36,6 +36,7 @@ type QueryOptions<T> = Readonly<{
   queryFn: () => Promise<T>;
   staleTime: number;
   refetchInterval?: number;
+  retry?: boolean;
 }>;
 
 export function weatherQuery(place: Place): QueryOptions<Weather> {
@@ -44,6 +45,7 @@ export function weatherQuery(place: Place): QueryOptions<Weather> {
     queryFn: () => getWeather({ data: place }),
     staleTime: 300_000,
     refetchInterval: 300_000,
+    retry: false,
   };
 }
 

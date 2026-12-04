@@ -55,31 +55,9 @@ function locationParams(place: Place): string {
 
 export const getWeather = createServerFn({ method: "GET" })
   .validator(locationSchema)
-  .handler(async ({ data }): Promise<Weather> => {
-    try {
-      return await apiRequest(`/weather/current?${locationParams(data)}`, weatherSchema);
-    } catch {
-      const params = new URLSearchParams({
-        latitude: String(data.latitude),
-        longitude: String(data.longitude),
-        timezone: "auto",
-        forecast_days: "7",
-        current:
-          "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,wind_direction_10m,surface_pressure",
-        hourly:
-          "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,visibility",
-        daily:
-          "temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code,uv_index_max,sunrise,sunset,wind_speed_10m_max",
-      });
-      const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, {
-        signal: AbortSignal.timeout(15_000),
-      });
-      if (!response.ok) {
-        throw new Error("Weather data is temporarily unavailable. Please try again.");
-      }
-      return weatherSchema.parse(await response.json());
-    }
-  });
+  .handler(({ data }): Promise<Weather> =>
+    apiRequest(`/weather/current?${locationParams(data)}`, weatherSchema),
+  );
 
 export const searchPlaces = createServerFn({ method: "GET" })
   .validator(z.object({ query: z.string().min(2).max(100) }))
