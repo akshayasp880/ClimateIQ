@@ -10,6 +10,9 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    preview: {
+      allowedHosts: ["climateiq.onrender.com"],
+    },
     server: {
       proxy: {
         "/api": {
