@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: climateiq-api
+    runtime: docker
+    dockerfilePath: ./deployment/Dockerfile.backend
+    dockerContext: .
+    plan: free
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:///./climateiq.db
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: SCHEDULER_ENABLED
+        value: "false"
+      - key: ML_ARTIFACTS_DIR
+        value: /app/ml/models
+      - key: ML_EVALUATION_FILE
+        value: /app/ml/evaluation/evaluation_report.json
+      - key: REPORTS_DIR
+        value: /tmp/generated_reports
+
+  - type: web
+    name: climateiq
+    runtime: docker
+    dockerfilePath: ./deployment/Dockerfile.frontend
+    dockerContext: .
+    plan: free
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://climateiq-api.onrender.com/api/v1
