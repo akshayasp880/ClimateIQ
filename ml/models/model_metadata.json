@@ -1,0 +1,39 @@
+{
+  "feature_columns": [
+    "api_temp",
+    "api_humidity",
+    "api_pressure",
+    "api_cloud_cover",
+    "api_wind_speed",
+    "api_precip",
+    "horizon_hours",
+    "hour_sin",
+    "hour_cos",
+    "doy_sin",
+    "doy_cos",
+    "latitude",
+    "longitude",
+    "temp_diurnal_proxy"
+  ],
+  "temp_model_version": "temp-corr-v1.0",
+  "temp_algorithm": "Random Forest Regressor",
+  "rain_model_version": "rain-2stage-v1.0",
+  "rain_algorithm": "XGBoost Classifier",
+  "conformal_q_90": {
+    "24": 1.444,
+    "48": 1.666,
+    "72": 1.743
+  },
+  "trained_at": "2026-12-01T18:31:30.834552+00:00",
+  "training_cities": [
+    "Pune",
+    "Mumbai",
+    "New Delhi",
+    "Bengaluru",
+    "London"
+  ],
+  "train_period": "2025-10-15 to 2026-07-23",
+  "validation_period": "2026-07-23 to 2026-09-21",
+  "test_period": "2026-09-21 to 2026-11-20",
+  "data_provenance": "Matched Open-Meteo Previous-Runs Forecasts (24h/48h/72h lead times) vs Open-Meteo ERA5 Reanalysis Observations (post-Oct 2025 consistent NWP regime, chronological Train/Val/Test split, zero future leakage)."
+}

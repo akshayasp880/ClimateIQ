@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+
+# Node / Frontend
+node_modules/
+dist/
+.output/
+.vinxi/
+.oj-cache/
+*.log
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Generated artifacts / reports
+backend/generated_reports/
+ml/datasets/*.parquet
+ml/datasets/*.csv
+*.tmp
