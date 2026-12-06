@@ -6,6 +6,10 @@ const DEFAULT_SERVER_API = "http://127.0.0.1:8000/api/v1";
 
 export function getApiBase(): string {
   if (typeof window === "undefined") {
+    const internalBase = process.env["INTERNAL_API_BASE_URL"];
+    if (internalBase !== undefined && internalBase.length > 0) {
+      return internalBase.replace(/\/+$/u, "");
+    }
     const envBase = process.env["VITE_API_BASE_URL"];
     if (envBase !== undefined && envBase.length > 0) {
       return envBase.replace(/\/+$/u, "");

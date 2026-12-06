@@ -49,7 +49,7 @@ class Settings(BaseSettings):
 
     scheduler_enabled: bool = True
     weather_sync_interval_minutes: int = 30
-    forecast_cache_ttl_seconds: int = 900
+    forecast_cache_ttl_seconds: int = 1800
     climate_cache_ttl_seconds: int = 3600
 
     model_config = SettingsConfigDict(

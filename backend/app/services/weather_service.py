@@ -22,6 +22,17 @@ from app.schemas.weather import (
 )
 from app.services.location_service import ensure_default_locations, resolve_location
 
+_FORECAST_LOCKS: Dict[tuple[float, float], asyncio.Lock] = {}
+
+
+def _coord_lock(latitude: float, longitude: float) -> asyncio.Lock:
+    key = (round(latitude, 3), round(longitude, 3))
+    lock = _FORECAST_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _FORECAST_LOCKS[key] = lock
+    return lock
+
 
 def _parse_iso_dt(value: str) -> datetime:
     try:
@@ -118,7 +129,7 @@ def _normalize_payload(
                 float(v or 0.0) for v in (daily.get("wind_speed_10m_max") or [])[d_offset : d_offset + 7]
             ],
         ),
-        source="Open-Meteo Forecast API",
+        source=str(raw.get("_source_label") or "Open-Meteo Forecast API"),
         data_kind="forecast_and_current",
         fetched_at=fetched_at,
         is_stale=is_stale,
@@ -150,80 +161,96 @@ async def get_weather_for_location(
         if fetched >= ttl_cutoff and latest_run.raw_payload:
             return _normalize_payload(location, latest_run.raw_payload, fetched), latest_run.raw_payload
 
-    client = OpenMeteoClient()
-    try:
-        raw = await client.fetch_forecast(
-            location.latitude,
-            location.longitude,
-            forecast_days=7,
-            past_days=1,
-            db=db,
-        )
-        tz = str(raw.get("timezone", location.timezone or "UTC"))
-        if location.timezone in ("", "UTC", "auto") and tz:
-            location.timezone = tz
+    lock = _coord_lock(location.latitude, location.longitude)
+    async with lock:
+        if not force_refresh:
+            latest_run = await db.scalar(
+                select(ForecastRun)
+                .where(ForecastRun.location_id == location.id)
+                .order_by(desc(ForecastRun.fetched_at))
+                .limit(1)
+            )
+            if latest_run is not None and latest_run.raw_payload:
+                fetched = latest_run.fetched_at
+                if fetched.tzinfo is None:
+                    fetched = fetched.replace(tzinfo=timezone.utc)
+                if fetched >= ttl_cutoff:
+                    return _normalize_payload(location, latest_run.raw_payload, fetched), latest_run.raw_payload
 
-        run = ForecastRun(
-            location_id=location.id,
-            provider="Open-Meteo",
-            model_name="best_match",
-            issued_at=now,
-            fetched_at=now,
-            timezone=tz,
-            raw_payload=raw,
-        )
-        db.add(run)
-        await db.flush()
+        client = OpenMeteoClient()
+        try:
+            raw = await client.fetch_forecast(
+                location.latitude,
+                location.longitude,
+                forecast_days=7,
+                past_days=1,
+                db=db,
+            )
+            tz = str(raw.get("timezone", location.timezone or "UTC"))
+            if location.timezone in ("", "UTC", "auto") and tz:
+                location.timezone = tz
 
-        hourly = raw.get("hourly", {})
-        times = hourly.get("time") or []
-        temps = hourly.get("temperature_2m") or []
-        probs = hourly.get("precipitation_probability") or []
-        precips = hourly.get("precipitation") or []
-        hums = hourly.get("relative_humidity_2m") or []
-        winds = hourly.get("wind_speed_10m") or []
-        seen_times: set[str] = set()
-        for idx, t_str in enumerate(times[:72]):
-            if t_str in seen_times:
-                continue
-            seen_times.add(t_str)
-            db.add(
-                ForecastValue(
-                    forecast_run_id=run.id,
-                    valid_time=_parse_iso_dt(str(t_str)),
-                    temperature=float(temps[idx] if idx < len(temps) and temps[idx] is not None else 0.0),
-                    precipitation_probability=float(
-                        probs[idx] if idx < len(probs) and probs[idx] is not None else 0.0
-                    ),
-                    precipitation=float(
-                        precips[idx] if idx < len(precips) and precips[idx] is not None else 0.0
-                    ),
-                    humidity=float(hums[idx] if idx < len(hums) and hums[idx] is not None else 0.0),
-                    wind_speed=float(winds[idx] if idx < len(winds) and winds[idx] is not None else 0.0),
+            run = ForecastRun(
+                location_id=location.id,
+                provider=str(raw.get("_provider_name") or "Open-Meteo"),
+                model_name="best_match" if not raw.get("_provider_name") else "locationforecast_2.0",
+                issued_at=now,
+                fetched_at=now,
+                timezone=tz,
+                raw_payload=raw,
+            )
+            db.add(run)
+            await db.flush()
+
+            hourly = raw.get("hourly", {})
+            times = hourly.get("time") or []
+            temps = hourly.get("temperature_2m") or []
+            probs = hourly.get("precipitation_probability") or []
+            precips = hourly.get("precipitation") or []
+            hums = hourly.get("relative_humidity_2m") or []
+            winds = hourly.get("wind_speed_10m") or []
+            seen_times: set[str] = set()
+            for idx, t_str in enumerate(times[:72]):
+                if t_str in seen_times:
+                    continue
+                seen_times.add(t_str)
+                db.add(
+                    ForecastValue(
+                        forecast_run_id=run.id,
+                        valid_time=_parse_iso_dt(str(t_str)),
+                        temperature=float(temps[idx] if idx < len(temps) and temps[idx] is not None else 0.0),
+                        precipitation_probability=float(
+                            probs[idx] if idx < len(probs) and probs[idx] is not None else 0.0
+                        ),
+                        precipitation=float(
+                            precips[idx] if idx < len(precips) and precips[idx] is not None else 0.0
+                        ),
+                        humidity=float(hums[idx] if idx < len(hums) and hums[idx] is not None else 0.0),
+                        wind_speed=float(winds[idx] if idx < len(winds) and winds[idx] is not None else 0.0),
+                    )
                 )
-            )
-        await db.commit()
-        return _normalize_payload(location, raw, now), raw
-    except Exception as exc:
-        await db.rollback()
-        if latest_run is not None and latest_run.raw_payload:
-            fetched = latest_run.fetched_at
-            if fetched.tzinfo is None:
-                fetched = fetched.replace(tzinfo=timezone.utc)
-            return (
-                _normalize_payload(
-                    location,
-                    latest_run.raw_payload,
-                    fetched,
-                    is_stale=True,
-                    stale_reason=(
-                        f"Live Open-Meteo fetch failed ({type(exc).__name__}); "
-                        f"serving last cached forecast from {fetched.isoformat()}."
+            await db.commit()
+            return _normalize_payload(location, raw, now), raw
+        except Exception as exc:
+            await db.rollback()
+            if latest_run is not None and latest_run.raw_payload:
+                fetched = latest_run.fetched_at
+                if fetched.tzinfo is None:
+                    fetched = fetched.replace(tzinfo=timezone.utc)
+                return (
+                    _normalize_payload(
+                        location,
+                        latest_run.raw_payload,
+                        fetched,
+                        is_stale=True,
+                        stale_reason=(
+                            f"Live forecast fetch failed ({type(exc).__name__}); "
+                            f"serving last cached forecast from {fetched.isoformat()}."
+                        ),
                     ),
-                ),
-                latest_run.raw_payload,
-            )
-        raise
+                    latest_run.raw_payload,
+                )
+            raise
 
 
 async def compare_locations_weather(

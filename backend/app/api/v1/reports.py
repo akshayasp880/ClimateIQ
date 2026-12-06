@@ -36,7 +36,13 @@ async def create_report(
         latitude=payload.latitude,
         longitude=payload.longitude,
     )
-    weather, raw = await get_weather_for_location(db, loc)
+    try:
+        weather, raw = await get_weather_for_location(db, loc)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Weather data is temporarily unavailable: {exc}",
+        ) from exc
     anomaly = None
     if payload.include_history:
         try:

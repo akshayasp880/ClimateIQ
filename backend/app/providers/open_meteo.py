@@ -8,6 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.operations import ApiFetchLog
+from app.providers.met_no import MetNoClient
+
+_OPEN_METEO_COOLDOWN_SECONDS = 300.0
+_open_meteo_cooldown_until = 0.0
 
 
 class OpenMeteoClient:
@@ -62,6 +66,8 @@ class OpenMeteoClient:
                 )
                 resp.raise_for_status()
                 return resp.json()
+            except httpx.HTTPStatusError:
+                raise
             except Exception as exc:
                 elapsed = (time.perf_counter() - started) * 1000.0
                 await self._log_fetch(db, category, 503, elapsed, str(exc)[:300])
@@ -87,6 +93,7 @@ class OpenMeteoClient:
         past_days: int = 1,
         db: AsyncSession | None = None,
     ) -> Dict[str, Any]:
+        global _open_meteo_cooldown_until
         params = {
             "latitude": latitude,
             "longitude": longitude,
@@ -108,13 +115,23 @@ class OpenMeteoClient:
                 "precipitation_sum,weather_code,uv_index_max,sunrise,sunset,wind_speed_10m_max"
             ),
         }
-        return await self._get_json(
-            self.settings.open_meteo_forecast_url,
-            params,
-            category="forecast",
-            timeout=15.0,
-            db=db,
-        )
+        now_mono = time.monotonic()
+        if now_mono >= _open_meteo_cooldown_until:
+            try:
+                return await self._get_json(
+                    self.settings.open_meteo_forecast_url,
+                    params,
+                    category="forecast",
+                    timeout=15.0,
+                    db=db,
+                )
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 429:
+                    _open_meteo_cooldown_until = time.monotonic() + _OPEN_METEO_COOLDOWN_SECONDS
+                return await MetNoClient().fetch_forecast(latitude, longitude, db=db)
+            except Exception:
+                return await MetNoClient().fetch_forecast(latitude, longitude, db=db)
+        return await MetNoClient().fetch_forecast(latitude, longitude, db=db)
 
     async def fetch_archive_daily(
         self,

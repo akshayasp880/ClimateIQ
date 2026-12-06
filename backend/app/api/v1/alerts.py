@@ -37,7 +37,13 @@ async def alerts(
     loc = await resolve_location(
         db, location_id=location_id, name=name, latitude=latitude, longitude=longitude
     )
-    weather, _ = await get_weather_for_location(db, loc)
+    try:
+        weather, _ = await get_weather_for_location(db, loc)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Weather data is temporarily unavailable: {exc}",
+        ) from exc
     return await sync_and_get_alerts(db, loc, weather)
 
 
@@ -48,7 +54,13 @@ async def alert_history(
     db: AsyncSession = Depends(get_db),
 ) -> List[AlertItem]:
     loc = await resolve_location(db, location_id=location_id, name=name)
-    weather, _ = await get_weather_for_location(db, loc)
+    try:
+        weather, _ = await get_weather_for_location(db, loc)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Weather data is temporarily unavailable: {exc}",
+        ) from exc
     res = await sync_and_get_alerts(db, loc, weather)
     return [*res.active_alerts, *res.history]
 

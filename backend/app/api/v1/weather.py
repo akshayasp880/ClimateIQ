@@ -92,7 +92,13 @@ async def compare(
     names = [c.strip() for c in cities.split(",") if c.strip()]
     if not names:
         names = ["Pune", "Mumbai"]
-    return await compare_locations_weather(db, names)
+    try:
+        return await compare_locations_weather(db, names)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Weather comparison data is temporarily unavailable: {exc}",
+        ) from exc
 
 
 @router.get("/map", response_model=List[MapCitySnapshot])

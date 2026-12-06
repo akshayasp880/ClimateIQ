@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import List
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,7 +27,13 @@ async def current_risks(
     loc = await resolve_location(
         db, location_id=location_id, name=name, latitude=latitude, longitude=longitude
     )
-    weather, _ = await get_weather_for_location(db, loc)
+    try:
+        weather, _ = await get_weather_for_location(db, loc)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Weather data is temporarily unavailable: {exc}",
+        ) from exc
     return await assess_and_record_risks(db, loc, weather)
 
 
@@ -55,7 +61,13 @@ async def agriculture(
     loc = await resolve_location(
         db, location_id=location_id, name=name, latitude=latitude, longitude=longitude
     )
-    weather, _ = await get_weather_for_location(db, loc)
+    try:
+        weather, _ = await get_weather_for_location(db, loc)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Weather data is temporarily unavailable: {exc}",
+        ) from exc
     return build_agriculture_advisories(weather)
 
 

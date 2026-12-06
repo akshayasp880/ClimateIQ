@@ -94,9 +94,15 @@ async def evaluations(
     db: AsyncSession = Depends(get_db),
 ) -> List[ModelEvaluationRecord]:
     loc = await resolve_location(db, location_id=location_id, name=name)
-    weather, raw = await get_weather_for_location(db, loc)
-    lab = await run_prediction_lab(db, loc, weather, raw)
-    return lab.evaluations
+    try:
+        weather, raw = await get_weather_for_location(db, loc)
+        lab = await run_prediction_lab(db, loc, weather, raw)
+        return lab.evaluations
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Prediction evaluation unavailable: {exc}",
+        ) from exc
 
 
 @router.get("/models")

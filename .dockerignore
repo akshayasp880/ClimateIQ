@@ -1,0 +1,13 @@
+.git
+.gitignore
+**/__pycache__
+**/.pytest_cache
+**/.venv
+backend/climateiq.db*
+backend/generated_reports
+backend/tests/test_climateiq.db*
+frontend/node_modules
+frontend/.output
+frontend/.nitro
+frontend/.wrangler
+ml/datasets
